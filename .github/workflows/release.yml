@@ -1,0 +1,66 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        goos: [linux, darwin, windows]
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          mkdir -p dist
+          binary="primer-search"
+          if [ "$GOOS" = "windows" ]; then binary="${binary}.exe"; fi
+          go build -ldflags="-s -w" -o "dist/${binary}-${GOOS}-${GOARCH}${binary##*.}" .
+          cp "dist/${binary}-${GOOS}-${GOARCH}${binary##*.}" "dist/${binary}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: primer-search-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/
+
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: primer-search-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate date tag
+        run: echo "TAG=$(TZ=Asia/Shanghai date +%Y-%m-%d)" >> $GITHUB_ENV
+
+      - name: Delete existing release and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "$TAG" -y --cleanup-tag 2>/dev/null || true
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          files: dist/*
+          fail_on_unmatched_files: true
