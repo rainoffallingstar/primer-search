@@ -1,6 +1,8 @@
 module primer-search
 
-go 1.26.2
+go 1.26
+
+toolchain go1.26.2
 
 require (
 	github.com/PuerkitoBio/goquery v1.12.0
